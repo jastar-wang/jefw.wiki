@@ -20,7 +20,7 @@
 </dependency>
 ```
 
-Web 项目通常已经通过 `spring-boot-starter-web` 引入了 JSON 相关依赖，此时不用重复添加 `spring-boot-starter-json`。
+Web 项目通常已经通过 `spring-boot-starter-web` 引入 JSON 依赖，不必重复添加 `spring-boot-starter-json`。
 
 ## 配置 Redis
 
@@ -36,7 +36,7 @@ spring:
       password:
 ```
 
-JEFW 会在容器中没有名为 `redisTemplate` 的 Bean 时，创建 `RedisTemplate<String, Object>`：
+如果容器中没有名为 `redisTemplate` 的 Bean，JEFW 会创建 `RedisTemplate<String, Object>`：
 
 - key 和 hash key 使用字符串序列化；
 - value 和 hash value 使用 Jackson JSON 序列化；
@@ -60,7 +60,7 @@ String code = RedisUtil.get("verify-code:13800000000", String.class);
 RedisUtil.del("user:1001");
 ```
 
-数字读取建议指定类型：
+读取数字时请指定类型：
 
 ```java
 RedisUtil.set("counter", 1);
@@ -99,7 +99,7 @@ List<Object> users = RedisUtil.multiGet(values.keySet());
 Long count = RedisUtil.incrementAndExpire("sms:limit:13800000000", 60);
 ```
 
-该操作通过 Lua 脚本执行。只有第一次创建计数器时会设置过期时间，递增和设置过期时间是原子的，适合固定窗口计数。
+该方法通过 Lua 脚本完成递增和过期时间设置，两个操作是原子的。过期时间只在第一次创建计数器时写入，适合固定窗口计数。
 
 普通自增、自减：
 
@@ -163,7 +163,7 @@ Long seconds = RedisUtil.getExpire("user:1001");
 RedisUtil.expireAt("user:1001", date);
 ```
 
-Redis 的返回约定保持不变：`getExpire` 返回 `-1` 表示没有过期时间，返回 `-2` 表示 key 不存在。
+`getExpire` 沿用 Redis 的返回约定：`-1` 表示没有过期时间，`-2` 表示 key 不存在。
 
 ### 使用原生操作对象
 
@@ -190,7 +190,7 @@ HashOperations<String, Object, Object> hashOps = RedisUtil.h();
 </dependency>
 ```
 
-JEFW 不负责创建 `RedissonClient`，调用方需要提供一个 Bean。以下是单机 Redis 示例：
+JEFW 不负责创建 `RedissonClient`，项目中需要提供对应的 Bean。下面以单机 Redis 为例：
 
 ```java
 import org.redisson.Redisson;
@@ -220,7 +220,7 @@ public class RedissonConfig {
 }
 ```
 
-集群、哨兵、SSL 或需要用户名时，请按实际环境创建 `RedissonClient`。
+使用集群、哨兵、SSL 或用户名认证时，请按实际环境创建 `RedissonClient`。
 
 注入并使用 `DistributedLock`：
 
@@ -238,7 +238,7 @@ public String submit(String orderNo) {
 }
 ```
 
-上例最多等待 3 秒。没有显式指定租期时使用 Redisson 看门狗续期；业务执行结束后，JEFW 会在当前线程持有锁的情况下释放锁。
+上例最多等待 3 秒。没有指定租期时，由 Redisson 看门狗自动续期。业务执行结束后，JEFW 会检查当前线程是否仍持有锁，再执行释放。
 
 显式设置租期：
 
@@ -261,7 +261,7 @@ distributedLock.lock("job:daily", this::runJob, null);
 
 等待锁的线程被中断时，JEFW 抛出 `LockInterruptedException`。
 
-## 注意事项
+## 使用限制
 
 - `getList`、`getMap` 以及带类型参数的集合方法不是通用 JSON 转换器，传入类型必须与实际存储类型一致。
 - 部分带类型的集合查询在没有结果时返回 `null`，调用方不要默认它一定是空集合。
