@@ -6,21 +6,21 @@
 <dependency>
     <groupId>com.jastar-wang</groupId>
     <artifactId>jefw-redis</artifactId>
-    <version>2.5.0</version>
+    <version>2.5.1</version>
 </dependency>
 
 <dependency>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-data-redis</artifactId>
 </dependency>
-
-<dependency>
-    <groupId>org.springframework.boot</groupId>
-    <artifactId>spring-boot-starter-json</artifactId>
-</dependency>
 ```
 
-Web 项目通常已经通过 `spring-boot-starter-web` 引入 JSON 依赖，不必重复添加 `spring-boot-starter-json`。
+示例沿用应用的 Spring Boot 依赖管理。缓存序列化需要的 Jackson 组件随 `jefw-redis` 引入。
+
+| 只想使用 | 配置 |
+| --- | --- |
+| 缓存 | 配置 Redis 连接即可。需要显式关闭默认锁时，设置 `jefw.redis.lock.enabled=false`。 |
+| 分布式锁 | 设置 `jefw.redis.cache.enabled=false`，并按下文提供 `RedissonClient`。该开关关闭 jefw 提供的 `redisTemplate` 和 `RedisUtil`，Spring Boot 自身的 Redis 自动配置仍按原条件生效。 |
 
 ## 配置 Redis
 
@@ -33,16 +33,15 @@ spring:
       host: localhost
       port: 6379
       database: 0
-      password:
 ```
 
-如果容器中没有名为 `redisTemplate` 的 Bean，JEFW 会创建 `RedisTemplate<String, Object>`：
+如果容器中没有名为 `redisTemplate` 的 Bean，jefw 会创建 `RedisTemplate<String, Object>`：
 
 - key 和 hash key 使用字符串序列化；
 - value 和 hash value 使用 Jackson JSON 序列化；
 - 支持 `LocalDate`、`LocalTime` 和 `LocalDateTime`。
 
-如果项目已经提供名为 `redisTemplate` 的 Bean，JEFW 会直接使用它。
+如果项目已经提供名为 `redisTemplate` 的 Bean，jefw 会直接使用它。
 
 ## 使用 RedisUtil
 
@@ -54,7 +53,7 @@ spring:
 RedisUtil.set("user:1001", user);
 RedisUtil.set("verify-code:13800000000", "123456", 5, TimeUnit.MINUTES);
 
-User user = RedisUtil.get("user:1001", User.class);
+User cachedUser = RedisUtil.get("user:1001", User.class);
 String code = RedisUtil.get("verify-code:13800000000", String.class);
 
 RedisUtil.del("user:1001");
@@ -99,7 +98,7 @@ List<Object> users = RedisUtil.multiGet(values.keySet());
 Long count = RedisUtil.incrementAndExpire("sms:limit:13800000000", 60);
 ```
 
-该方法通过 Lua 脚本完成递增和过期时间设置，两个操作是原子的。过期时间只在第一次创建计数器时写入，适合固定窗口计数。
+该方法通过 Lua 脚本完成递增和过期时间设置，两个操作是原子的。计数递增到 `1` 时设置过期时间，适合固定窗口计数。
 
 普通自增、自减：
 
@@ -190,7 +189,7 @@ HashOperations<String, Object, Object> hashOps = RedisUtil.h();
 </dependency>
 ```
 
-JEFW 不负责创建 `RedissonClient`，项目中需要提供对应的 Bean。下面以单机 Redis 为例：
+项目已有 `RedissonClient` Bean 时可以直接复用。默认锁开关开启且容器中已有客户端、尚无 `DistributedLock` 时，jefw 会创建锁。下面是单机 Redis 的客户端配置：
 
 ```java
 import org.redisson.Redisson;
@@ -238,7 +237,7 @@ public String submit(String orderNo) {
 }
 ```
 
-上例最多等待 3 秒。没有指定租期时，由 Redisson 看门狗自动续期。业务执行结束后，JEFW 会检查当前线程是否仍持有锁，再执行释放。
+上例最多等待 3 秒。没有指定租期时，由 Redisson 看门狗自动续期。业务执行结束后，jefw 会检查当前线程是否仍持有锁，再执行释放。
 
 显式设置租期：
 
@@ -259,7 +258,7 @@ distributedLock.lock(
 distributedLock.lock("job:daily", this::runJob, null);
 ```
 
-等待锁的线程被中断时，JEFW 抛出 `LockInterruptedException`。
+等待锁的线程被中断时，jefw 抛出 `LockInterruptedException`。
 
 ## 使用限制
 
